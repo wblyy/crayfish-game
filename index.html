@@ -1,0 +1,843 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>小龙虾消消乐</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+:root{
+  --cell:min(calc((100vw - 24px)/8),56px);
+  --board:calc(var(--cell)*8 + 14px);
+  --red:#e63946;--gold:#ffd166;--dark:#1a0a00;--brown:#2d1810;
+  --cream:#fff8ee;--shadow:0 4px 20px rgba(0,0,0,.5);
+  --safe-b:env(safe-area-inset-bottom,0px);
+}
+html,body{height:100%;overflow:hidden;font-family:-apple-system,system-ui,"PingFang SC","Hiragino Sans GB",sans-serif;background:var(--dark);color:var(--cream);touch-action:none;user-select:none;-webkit-user-select:none}
+body{display:flex;flex-direction:column;align-items:center;justify-content:center;background:linear-gradient(160deg,#1a0505 0%,#2d1810 40%,#1a0a00 100%)}
+body::before{content:'';position:fixed;inset:0;background:radial-gradient(ellipse at 50% 0%,rgba(230,57,70,.12) 0%,transparent 60%);pointer-events:none}
+
+.screen{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:20px;padding-bottom:calc(20px + var(--safe-b));transition:opacity .3s,visibility .3s;z-index:10}
+.screen.hidden{opacity:0;visibility:hidden;pointer-events:none}
+
+/* START SCREEN */
+.start-title{font-size:clamp(32px,8vw,48px);font-weight:900;color:var(--gold);text-shadow:0 2px 12px rgba(255,209,102,.4),0 0 40px rgba(230,57,70,.3);letter-spacing:2px;margin-bottom:8px}
+.start-sub{font-size:clamp(14px,3.5vw,18px);color:rgba(255,248,238,.6);margin-bottom:40px}
+.start-crayfish{font-size:clamp(64px,18vw,100px);margin-bottom:24px;animation:float 2s ease-in-out infinite;filter:drop-shadow(0 8px 24px rgba(230,57,70,.4))}
+@keyframes float{0%,100%{transform:translateY(0)}50%{transform:translateY(-12px)}}
+
+.btn{display:inline-flex;align-items:center;justify-content:center;min-width:200px;height:52px;border:none;border-radius:26px;font-size:18px;font-weight:700;cursor:pointer;transition:transform .15s,box-shadow .15s;-webkit-appearance:none}
+.btn:active{transform:scale(.95)}
+.btn-primary{background:linear-gradient(135deg,var(--red),#c1121f);color:#fff;box-shadow:0 4px 16px rgba(230,57,70,.5)}
+.btn-secondary{background:rgba(255,248,238,.1);color:var(--cream);border:1.5px solid rgba(255,248,238,.2);min-width:140px;height:44px;font-size:15px}
+.btn-row{display:flex;gap:12px;margin-top:16px;flex-wrap:wrap;justify-content:center}
+
+/* GAME SCREEN */
+#game-screen{justify-content:flex-start;padding-top:max(12px,env(safe-area-inset-top,12px))}
+.hud{display:flex;justify-content:space-between;align-items:center;width:100%;max-width:var(--board);padding:0 4px;margin-bottom:10px}
+.hud-item{display:flex;flex-direction:column;align-items:center;gap:2px}
+.hud-label{font-size:11px;color:rgba(255,248,238,.5);text-transform:uppercase;letter-spacing:1px}
+.hud-value{font-size:clamp(18px,5vw,24px);font-weight:800;font-variant-numeric:tabular-nums}
+.hud-timer{color:var(--gold)}
+.hud-timer.danger{color:var(--red);animation:pulse .5s ease-in-out infinite}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.5}}
+.hud-level{color:var(--gold)}
+.hud-target .hud-value{font-size:clamp(15px,4vw,20px)}
+
+.progress-bar{width:100%;max-width:var(--board);height:6px;background:rgba(255,248,238,.08);border-radius:3px;margin-bottom:12px;overflow:hidden}
+.progress-fill{height:100%;background:linear-gradient(90deg,var(--red),var(--gold));border-radius:3px;transition:width .3s ease}
+
+.board-wrap{position:relative;width:var(--board);height:var(--board);background:linear-gradient(145deg,#3d2415,#2a1609);border-radius:12px;padding:7px;box-shadow:var(--shadow),inset 0 1px 0 rgba(255,248,238,.05)}
+.board{display:grid;grid-template-columns:repeat(8,1fr);grid-template-rows:repeat(8,1fr);width:100%;height:100%;gap:0;border-radius:8px;overflow:hidden;position:relative}
+.cell{position:relative;display:flex;align-items:center;justify-content:center;cursor:pointer;border-radius:4px;transition:transform .22s cubic-bezier(.34,1.56,.64,1),opacity .22s ease,background .15s;will-change:transform,opacity}
+.cell::after{content:'';position:absolute;inset:2px;border-radius:3px;pointer-events:none;transition:box-shadow .2s}
+.cell.selected::after{box-shadow:0 0 0 2px var(--gold),0 0 12px rgba(255,209,102,.5)}
+.cell.hint::after{box-shadow:0 0 0 2px rgba(255,209,102,.4);animation:hintPulse 1s ease-in-out infinite}
+@keyframes hintPulse{0%,100%{box-shadow:0 0 0 2px rgba(255,209,102,.2)}50%{box-shadow:0 0 0 3px rgba(255,209,102,.6),0 0 10px rgba(255,209,102,.3)}}
+.cell .emoji{font-size:calc(var(--cell)*0.55);line-height:1;pointer-events:none;filter:drop-shadow(0 1px 2px rgba(0,0,0,.3));transition:transform .15s}
+.cell:active .emoji{transform:scale(.9)}
+.cell.removing{transform:scale(0) rotate(20deg);opacity:0}
+.cell.dropping{animation:dropIn .35s cubic-bezier(.34,1.56,.64,1) both}
+@keyframes dropIn{from{transform:translateY(calc(var(--cell)*-2));opacity:0}to{transform:translateY(0);opacity:1}}
+.cell.swapping{transition:transform .22s cubic-bezier(.25,.1,.25,1) !important}
+.cell.invalid-swap{animation:shake .3s ease}
+@keyframes shake{0%,100%{transform:translateX(0)}25%{transform:translateX(-4px)}75%{transform:translateX(4px)}}
+
+.type-0{background:linear-gradient(135deg,#ff4444,#cc0000)}
+.type-1{background:linear-gradient(135deg,#ff9922,#e07700)}
+.type-2{background:linear-gradient(135deg,#4488ff,#1155cc)}
+.type-3{background:linear-gradient(135deg,#44cc66,#11a033)}
+.type-4{background:linear-gradient(135deg,#bb55ff,#8811cc)}
+.type-5{background:linear-gradient(135deg,#ffcc11,#e0a000)}
+
+/* COMBO */
+.combo-popup{position:absolute;pointer-events:none;font-size:24px;font-weight:900;color:var(--gold);text-shadow:0 2px 8px rgba(0,0,0,.6);animation:comboUp .8s ease-out forwards;z-index:20}
+@keyframes comboUp{0%{transform:translateY(0) scale(1);opacity:1}100%{transform:translateY(-60px) scale(1.3);opacity:0}}
+.score-popup{position:absolute;pointer-events:none;font-size:16px;font-weight:700;color:#fff;text-shadow:0 1px 4px rgba(0,0,0,.5);animation:scoreUp .6s ease-out forwards;z-index:20}
+@keyframes scoreUp{0%{transform:translateY(0);opacity:1}100%{transform:translateY(-40px);opacity:0}}
+
+/* OVERLAYS */
+.overlay{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;background:rgba(10,5,0,.85);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);z-index:30;padding:20px;transition:opacity .3s,visibility .3s}
+.overlay.hidden{opacity:0;visibility:hidden;pointer-events:none}
+.overlay-title{font-size:clamp(28px,7vw,40px);font-weight:900;color:var(--gold);text-shadow:0 2px 12px rgba(255,209,102,.4);margin-bottom:8px}
+.overlay-subtitle{font-size:clamp(14px,3.5vw,18px);color:rgba(255,248,238,.7);margin-bottom:24px;text-align:center}
+.overlay-big{font-size:clamp(48px,12vw,72px);margin-bottom:16px}
+.overlay-stat{font-size:18px;color:var(--cream);margin-bottom:6px}
+.overlay-stat span{color:var(--gold);font-weight:700}
+
+/* LEADERBOARD */
+.lb-modal{position:fixed;inset:0;z-index:40;display:flex;flex-direction:column;background:rgba(10,5,0,.95);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);transition:opacity .3s,visibility .3s;padding:max(16px,env(safe-area-inset-top,16px)) 16px calc(16px + var(--safe-b)) 16px}
+.lb-modal.hidden{opacity:0;visibility:hidden;pointer-events:none}
+.lb-header{display:flex;justify-content:space-between;align-items:center;margin-bottom:16px}
+.lb-title{font-size:22px;font-weight:800;color:var(--gold)}
+.lb-close{width:36px;height:36px;border:none;background:rgba(255,248,238,.1);color:var(--cream);border-radius:50%;font-size:18px;cursor:pointer;display:flex;align-items:center;justify-content:center}
+.lb-week{font-size:13px;color:rgba(255,248,238,.5);margin-bottom:12px}
+.lb-list{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch}
+.lb-row{display:flex;align-items:center;padding:10px 12px;border-radius:8px;margin-bottom:4px;background:rgba(255,248,238,.03)}
+.lb-row.me{background:rgba(230,57,70,.15);border:1px solid rgba(230,57,70,.3)}
+.lb-row.top3{background:linear-gradient(90deg,rgba(255,209,102,.08),transparent)}
+.lb-rank{width:32px;font-weight:800;color:var(--gold);font-size:16px;flex-shrink:0}
+.lb-row.top3 .lb-rank{font-size:20px}
+.lb-name{flex:1;font-size:14px;color:var(--cream);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lb-time{font-size:15px;font-weight:700;color:var(--gold);font-variant-numeric:tabular-nums;margin-left:12px}
+.lb-empty{text-align:center;color:rgba(255,248,238,.4);padding:40px 0;font-size:15px}
+
+/* RULES */
+.rules-content{max-width:360px;width:100%;max-height:70vh;overflow-y:auto;-webkit-overflow-scrolling:touch;background:var(--brown);border-radius:16px;padding:24px;box-shadow:var(--shadow)}
+.rules-content h3{color:var(--gold);font-size:17px;margin:16px 0 8px;display:flex;align-items:center;gap:6px}
+.rules-content h3:first-child{margin-top:0}
+.rules-content p,.rules-content li{font-size:14px;color:rgba(255,248,238,.8);line-height:1.6}
+.rules-content ul{padding-left:20px}
+.rules-table{width:100%;border-collapse:collapse;margin:8px 0}
+.rules-table td{padding:6px 8px;font-size:13px;border-bottom:1px solid rgba(255,248,238,.06)}
+.rules-table td:first-child{color:var(--gold);font-weight:600;white-space:nowrap}
+
+/* NO MOVES */
+.no-moves{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(10,5,0,.6);border-radius:8px;z-index:15;font-size:18px;font-weight:700;color:var(--gold);animation:fadeInOut 1.2s ease forwards}
+@keyframes fadeInOut{0%{opacity:0}20%{opacity:1}80%{opacity:1}100%{opacity:0}}
+
+/* RESPONSIVE */
+@media(max-height:680px){
+  .hud{margin-bottom:6px}
+  .progress-bar{margin-bottom:8px}
+  :root{--cell:min(calc((100vw - 24px)/8),48px)}
+}
+@media(max-height:580px){
+  :root{--cell:min(calc((100vw - 24px)/8),42px)}
+  .hud-label{font-size:10px}
+}
+@media(min-width:500px){
+  :root{--cell:56px}
+}
+</style>
+</head>
+<body>
+
+<!-- START -->
+<div class="screen" id="start-screen">
+  <div class="start-crayfish">🦞</div>
+  <div class="start-title">小龙虾消消乐</div>
+  <div class="start-sub">限时3分钟 - 5关挑战 - 争夺排名</div>
+  <button class="btn btn-primary" onclick="startGame()">开始挑战</button>
+  <div class="btn-row">
+    <button class="btn btn-secondary" onclick="showRules()">规则说明</button>
+    <button class="btn btn-secondary" onclick="showLeaderboard()">排行榜</button>
+  </div>
+</div>
+
+<!-- GAME -->
+<div class="screen hidden" id="game-screen">
+  <div class="hud">
+    <div class="hud-item"><span class="hud-label">关卡</span><span class="hud-value hud-level" id="hud-level">1/5</span></div>
+    <div class="hud-item"><span class="hud-label">时间</span><span class="hud-value hud-timer" id="hud-timer">3:00</span></div>
+    <div class="hud-item hud-target"><span class="hud-label">目标</span><span class="hud-value" id="hud-target">0/20</span></div>
+  </div>
+  <div class="progress-bar"><div class="progress-fill" id="progress-fill"></div></div>
+  <div class="board-wrap"><div class="board" id="board"></div></div>
+</div>
+
+<!-- LEVEL UP -->
+<div class="overlay hidden" id="level-overlay">
+  <div class="overlay-big">🎉</div>
+  <div class="overlay-title" id="level-msg">关卡通过!</div>
+  <div class="overlay-subtitle" id="level-sub"></div>
+</div>
+
+<!-- VICTORY -->
+<div class="overlay hidden" id="victory-overlay">
+  <div class="overlay-big">🏆</div>
+  <div class="overlay-title">全部通关!</div>
+  <div class="overlay-stat">用时: <span id="victory-time">--</span></div>
+  <div class="overlay-stat">排名: <span id="victory-rank">--</span></div>
+  <div class="btn-row" style="margin-top:20px">
+    <button class="btn btn-primary" onclick="startGame()">再来一局</button>
+    <button class="btn btn-secondary" onclick="showLeaderboard()">排行榜</button>
+  </div>
+</div>
+
+<!-- GAME OVER -->
+<div class="overlay hidden" id="gameover-overlay">
+  <div class="overlay-big">⏱️</div>
+  <div class="overlay-title">时间到!</div>
+  <div class="overlay-subtitle" id="gameover-sub">未能在3分钟内通关全部关卡</div>
+  <div class="btn-row" style="margin-top:20px">
+    <button class="btn btn-primary" onclick="startGame()">再来一局</button>
+    <button class="btn btn-secondary" onclick="showScreen('start-screen')">返回首页</button>
+  </div>
+</div>
+
+<!-- LEADERBOARD -->
+<div class="lb-modal hidden" id="lb-modal">
+  <div class="lb-header">
+    <span class="lb-title">本周排行榜</span>
+    <button class="lb-close" onclick="hideLeaderboard()">&times;</button>
+  </div>
+  <div class="lb-week" id="lb-week"></div>
+  <div class="lb-list" id="lb-list"></div>
+</div>
+
+<!-- RULES -->
+<div class="overlay hidden" id="rules-overlay" onclick="hideRules(event)">
+  <div class="rules-content" onclick="event.stopPropagation()">
+    <h3>🎮 玩法说明</h3>
+    <p>点击或滑动交换相邻的小龙虾，3个及以上相同颜色连成一线即可消除。</p>
+    <h3>🏁 闯关规则</h3>
+    <ul>
+      <li>共5关，限时3分钟完成全部关卡</li>
+      <li>每关需消除指定数量的小龙虾</li>
+    </ul>
+    <table class="rules-table">
+      <tr><td>第一关</td><td>消除 20 只</td></tr>
+      <tr><td>第二关</td><td>消除 35 只</td></tr>
+      <tr><td>第三关</td><td>消除 50 只</td></tr>
+      <tr><td>第四关</td><td>消除 80 只</td></tr>
+      <tr><td>第五关</td><td>消除 100 只</td></tr>
+    </table>
+    <h3>🏆 排名奖励</h3>
+    <p>每周一至周日为一个统计周期。通关后按总用时排名，前100名获得阶梯奖励。可无限次挑战，取最佳成绩。</p>
+    <h3>🦞 小龙虾口味</h3>
+    <table class="rules-table">
+      <tr><td style="color:#ff4444">●</td><td>麻辣</td></tr>
+      <tr><td style="color:#ff9922">●</td><td>蒜蓉</td></tr>
+      <tr><td style="color:#4488ff">●</td><td>十三香</td></tr>
+      <tr><td style="color:#44cc66">●</td><td>葱香</td></tr>
+      <tr><td style="color:#bb55ff">●</td><td>紫苏</td></tr>
+      <tr><td style="color:#ffcc11">●</td><td>咖喱</td></tr>
+    </table>
+    <div style="text-align:center;margin-top:20px">
+      <button class="btn btn-secondary" onclick="hideRules()" style="min-width:120px">知道了</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ===== CONSTANTS =====
+const BS = 8, NT = 6;
+const LEVELS = [20, 35, 50, 80, 100];
+const TIME_LIMIT = 180;
+const ANIM_SWAP = 220, ANIM_REMOVE = 200, ANIM_DROP = 300, ANIM_LEVEL = 1200;
+
+// ===== STATE =====
+let grid = [], cells = [], selected = null, locked = false;
+let level = 0, eliminated = 0, timerSec = TIME_LIMIT, timerInterval = null;
+let startTime = 0, totalTime = 0;
+let comboCount = 0;
+let userId = localStorage.getItem('crayfish_uid') || ('u_' + Math.random().toString(36).slice(2, 10));
+localStorage.setItem('crayfish_uid', userId);
+
+// ===== DOM REFS =====
+const boardEl = document.getElementById('board');
+const hudLevel = document.getElementById('hud-level');
+const hudTimer = document.getElementById('hud-timer');
+const hudTarget = document.getElementById('hud-target');
+const progressFill = document.getElementById('progress-fill');
+
+// ===== BOARD LOGIC =====
+function createGrid() {
+  grid = [];
+  for (let r = 0; r < BS; r++) {
+    grid[r] = [];
+    for (let c = 0; c < BS; c++) {
+      let t;
+      do {
+        t = Math.floor(Math.random() * NT);
+      } while (
+        (c >= 2 && grid[r][c-1] === t && grid[r][c-2] === t) ||
+        (r >= 2 && grid[r-1][c] === t && grid[r-2][c] === t)
+      );
+      grid[r][c] = t;
+    }
+  }
+  if (!hasPossibleMoves()) createGrid();
+}
+
+function findMatches() {
+  const matched = new Set();
+  for (let r = 0; r < BS; r++) {
+    for (let c = 0; c < BS - 2; c++) {
+      const t = grid[r][c];
+      if (t < 0) continue;
+      if (grid[r][c+1] === t && grid[r][c+2] === t) {
+        let end = c + 2;
+        while (end + 1 < BS && grid[r][end+1] === t) end++;
+        for (let i = c; i <= end; i++) matched.add(r * BS + i);
+      }
+    }
+  }
+  for (let c = 0; c < BS; c++) {
+    for (let r = 0; r < BS - 2; r++) {
+      const t = grid[r][c];
+      if (t < 0) continue;
+      if (grid[r+1][c] === t && grid[r+2][c] === t) {
+        let end = r + 2;
+        while (end + 1 < BS && grid[end+1][c] === t) end++;
+        for (let i = r; i <= end; i++) matched.add(i * BS + c);
+      }
+    }
+  }
+  return [...matched].map(v => ({ row: Math.floor(v / BS), col: v % BS }));
+}
+
+function applyGravity() {
+  const falls = [];
+  for (let c = 0; c < BS; c++) {
+    let writeRow = BS - 1;
+    for (let r = BS - 1; r >= 0; r--) {
+      if (grid[r][c] >= 0) {
+        if (r !== writeRow) {
+          grid[writeRow][c] = grid[r][c];
+          grid[r][c] = -1;
+          falls.push({ fromRow: r, toRow: writeRow, col: c });
+        }
+        writeRow--;
+      }
+    }
+  }
+  return falls;
+}
+
+function fillEmpty() {
+  const newCells = [];
+  for (let c = 0; c < BS; c++) {
+    let emptyCount = 0;
+    for (let r = 0; r < BS; r++) {
+      if (grid[r][c] < 0) emptyCount++;
+    }
+    for (let r = 0; r < BS; r++) {
+      if (grid[r][c] < 0) {
+        grid[r][c] = Math.floor(Math.random() * NT);
+        newCells.push({ row: r, col: c, fromAbove: emptyCount });
+        emptyCount--;
+      }
+    }
+  }
+  return newCells;
+}
+
+function hasPossibleMoves() {
+  for (let r = 0; r < BS; r++) {
+    for (let c = 0; c < BS; c++) {
+      if (c + 1 < BS) {
+        swap(r, c, r, c + 1);
+        const has = findMatches().length > 0;
+        swap(r, c, r, c + 1);
+        if (has) return true;
+      }
+      if (r + 1 < BS) {
+        swap(r, c, r + 1, c);
+        const has = findMatches().length > 0;
+        swap(r, c, r + 1, c);
+        if (has) return true;
+      }
+    }
+  }
+  return false;
+}
+
+function swap(r1, c1, r2, c2) {
+  const tmp = grid[r1][c1];
+  grid[r1][c1] = grid[r2][c2];
+  grid[r2][c2] = tmp;
+}
+
+function shuffleBoard() {
+  const types = [];
+  for (let r = 0; r < BS; r++)
+    for (let c = 0; c < BS; c++) types.push(grid[r][c]);
+  for (let i = types.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [types[i], types[j]] = [types[j], types[i]];
+  }
+  let idx = 0;
+  for (let r = 0; r < BS; r++)
+    for (let c = 0; c < BS; c++) grid[r][c] = types[idx++];
+  if (findMatches().length > 0 || !hasPossibleMoves()) shuffleBoard();
+}
+
+// ===== RENDERING =====
+function renderBoard() {
+  boardEl.innerHTML = '';
+  cells = [];
+  for (let r = 0; r < BS; r++) {
+    cells[r] = [];
+    for (let c = 0; c < BS; c++) {
+      const el = document.createElement('div');
+      el.className = `cell type-${grid[r][c]}`;
+      el.dataset.row = r;
+      el.dataset.col = c;
+      const emoji = document.createElement('span');
+      emoji.className = 'emoji';
+      emoji.textContent = '🦞';
+      el.appendChild(emoji);
+      boardEl.appendChild(el);
+      cells[r][c] = el;
+    }
+  }
+}
+
+function updateCellType(r, c) {
+  const el = cells[r][c];
+  el.className = `cell type-${grid[r][c]}`;
+}
+
+function updateHUD() {
+  hudLevel.textContent = `${level + 1}/5`;
+  const target = LEVELS[level];
+  hudTarget.textContent = `${Math.min(eliminated, target)}/${target}`;
+  const pct = Math.min(eliminated / target * 100, 100);
+  progressFill.style.width = pct + '%';
+}
+
+function updateTimerDisplay() {
+  const m = Math.floor(timerSec / 60);
+  const s = timerSec % 60;
+  hudTimer.textContent = `${m}:${s.toString().padStart(2, '0')}`;
+  hudTimer.classList.toggle('danger', timerSec <= 30);
+}
+
+// ===== ANIMATIONS =====
+function wait(ms) { return new Promise(r => setTimeout(r, ms)); }
+
+async function animateSwap(r1, c1, r2, c2) {
+  const el1 = cells[r1][c1], el2 = cells[r2][c2];
+  const size = el1.offsetWidth;
+  const dx = (c2 - c1) * size, dy = (r2 - r1) * size;
+  el1.classList.add('swapping');
+  el2.classList.add('swapping');
+  el1.style.transform = `translate(${dx}px,${dy}px)`;
+  el2.style.transform = `translate(${-dx}px,${-dy}px)`;
+  el1.style.zIndex = '5';
+  await wait(ANIM_SWAP);
+  el1.classList.remove('swapping');
+  el2.classList.remove('swapping');
+  el1.style.transform = '';
+  el2.style.transform = '';
+  el1.style.zIndex = '';
+}
+
+async function animateInvalidSwap(r1, c1, r2, c2) {
+  const el1 = cells[r1][c1], el2 = cells[r2][c2];
+  const size = el1.offsetWidth;
+  const dx = (c2 - c1) * size * 0.35, dy = (r2 - r1) * size * 0.35;
+  el1.classList.add('swapping');
+  el2.classList.add('swapping');
+  el1.style.transform = `translate(${dx}px,${dy}px)`;
+  el2.style.transform = `translate(${-dx}px,${-dy}px)`;
+  await wait(ANIM_SWAP / 2);
+  el1.style.transform = '';
+  el2.style.transform = '';
+  await wait(ANIM_SWAP / 2);
+  el1.classList.remove('swapping');
+  el2.classList.remove('swapping');
+}
+
+async function animateRemove(positions) {
+  for (const { row, col } of positions) {
+    cells[row][col].classList.add('removing');
+  }
+  if (comboCount > 1) showCombo(comboCount);
+  await wait(ANIM_REMOVE);
+}
+
+async function animateDrop() {
+  for (let r = 0; r < BS; r++) {
+    for (let c = 0; c < BS; c++) {
+      updateCellType(r, c);
+    }
+  }
+  const dropCells = boardEl.querySelectorAll('.cell.removing');
+  dropCells.forEach(el => {
+    el.classList.remove('removing');
+    el.classList.add('dropping');
+  });
+  for (let r = 0; r < BS; r++) {
+    for (let c = 0; c < BS; c++) {
+      const el = cells[r][c];
+      if (!el.classList.contains('dropping')) {
+        el.classList.add('dropping');
+      }
+    }
+  }
+  await wait(ANIM_DROP);
+  boardEl.querySelectorAll('.dropping').forEach(el => el.classList.remove('dropping'));
+}
+
+function showCombo(n) {
+  const popup = document.createElement('div');
+  popup.className = 'combo-popup';
+  popup.textContent = n >= 3 ? `${n}x COMBO!` : `${n}x 连击!`;
+  popup.style.left = '50%';
+  popup.style.top = '50%';
+  popup.style.transform = 'translate(-50%,-50%)';
+  document.querySelector('.board-wrap').appendChild(popup);
+  setTimeout(() => popup.remove(), 800);
+}
+
+function showScorePopup(row, col, count) {
+  const popup = document.createElement('div');
+  popup.className = 'score-popup';
+  popup.textContent = `+${count}`;
+  const cellSize = cells[0][0].offsetWidth;
+  popup.style.left = (col * cellSize + cellSize / 2) + 'px';
+  popup.style.top = (row * cellSize + cellSize / 2) + 'px';
+  popup.style.transform = 'translate(-50%,-50%)';
+  document.querySelector('.board-wrap').appendChild(popup);
+  setTimeout(() => popup.remove(), 600);
+}
+
+// ===== GAME LOGIC =====
+async function processSwap(r1, c1, r2, c2) {
+  locked = true;
+  await animateSwap(r1, c1, r2, c2);
+  swap(r1, c1, r2, c2);
+
+  // Swap cell references too
+  const tmp = cells[r1][c1];
+  cells[r1][c1] = cells[r2][c2];
+  cells[r2][c2] = tmp;
+  updateCellType(r1, c1);
+  updateCellType(r2, c2);
+
+  let matches = findMatches();
+  if (matches.length === 0) {
+    await animateInvalidSwap(r1, c1, r2, c2);
+    swap(r1, c1, r2, c2);
+    const tmp2 = cells[r1][c1];
+    cells[r1][c1] = cells[r2][c2];
+    cells[r2][c2] = tmp2;
+    updateCellType(r1, c1);
+    updateCellType(r2, c2);
+    locked = false;
+    return;
+  }
+
+  comboCount = 0;
+  await processCascade(matches);
+  locked = false;
+
+  if (!hasPossibleMoves()) {
+    await showNoMoves();
+    shuffleBoard();
+    renderBoard();
+  }
+}
+
+async function processCascade(matches) {
+  while (matches.length > 0) {
+    comboCount++;
+    const count = matches.length;
+    eliminated += count;
+
+    const centerR = matches.reduce((s, m) => s + m.row, 0) / matches.length;
+    const centerC = matches.reduce((s, m) => s + m.col, 0) / matches.length;
+    showScorePopup(Math.round(centerR), Math.round(centerC), count);
+
+    updateHUD();
+    await animateRemove(matches);
+
+    for (const { row, col } of matches) grid[row][col] = -1;
+    applyGravity();
+    fillEmpty();
+    renderBoard();
+    await wait(50);
+
+    if (checkLevelComplete()) return;
+    matches = findMatches();
+  }
+}
+
+function checkLevelComplete() {
+  if (eliminated >= LEVELS[level]) {
+    if (level < LEVELS.length - 1) {
+      showLevelUp();
+    } else {
+      onVictory();
+    }
+    return true;
+  }
+  return false;
+}
+
+async function showNoMoves() {
+  const el = document.createElement('div');
+  el.className = 'no-moves';
+  el.textContent = '重新洗牌...';
+  document.querySelector('.board-wrap').appendChild(el);
+  await wait(1200);
+  el.remove();
+}
+
+async function showLevelUp() {
+  locked = true;
+  clearInterval(timerInterval);
+  const overlay = document.getElementById('level-overlay');
+  document.getElementById('level-msg').textContent = `第${level + 1}关 通过!`;
+  document.getElementById('level-sub').textContent = `进入第${level + 2}关 - 消除${LEVELS[level + 1]}只小龙虾`;
+  overlay.classList.remove('hidden');
+  await wait(ANIM_LEVEL);
+  overlay.classList.add('hidden');
+  level++;
+  eliminated = 0;
+  updateHUD();
+  createGrid();
+  renderBoard();
+  startTimer();
+  locked = false;
+}
+
+function onVictory() {
+  locked = true;
+  clearInterval(timerInterval);
+  totalTime = TIME_LIMIT - timerSec;
+  const rank = saveScore(totalTime);
+  document.getElementById('victory-time').textContent = formatTime(totalTime);
+  document.getElementById('victory-rank').textContent = rank <= 100 ? `第${rank}名` : '未进入前100';
+  showOverlay('victory-overlay');
+}
+
+function onGameOver() {
+  locked = true;
+  clearInterval(timerInterval);
+  const levelText = `停在第${level + 1}关 (${eliminated}/${LEVELS[level]})`;
+  document.getElementById('gameover-sub').textContent = levelText;
+  showOverlay('gameover-overlay');
+}
+
+// ===== TIMER =====
+function startTimer() {
+  clearInterval(timerInterval);
+  updateTimerDisplay();
+  timerInterval = setInterval(() => {
+    timerSec--;
+    updateTimerDisplay();
+    if (timerSec <= 0) {
+      clearInterval(timerInterval);
+      onGameOver();
+    }
+  }, 1000);
+}
+
+function formatTime(sec) {
+  const m = Math.floor(sec / 60);
+  const s = sec % 60;
+  return `${m}:${s.toString().padStart(2, '0')}`;
+}
+
+// ===== INPUT =====
+let touchStartCell = null, touchStartPos = null;
+
+boardEl.addEventListener('click', e => {
+  if (locked) return;
+  const cell = e.target.closest('.cell');
+  if (!cell) return;
+  const r = +cell.dataset.row, c = +cell.dataset.col;
+  onCellTap(r, c);
+});
+
+boardEl.addEventListener('touchstart', e => {
+  if (locked) return;
+  const touch = e.touches[0];
+  const cell = document.elementFromPoint(touch.clientX, touch.clientY)?.closest('.cell');
+  if (!cell) return;
+  touchStartCell = { row: +cell.dataset.row, col: +cell.dataset.col };
+  touchStartPos = { x: touch.clientX, y: touch.clientY };
+  e.preventDefault();
+}, { passive: false });
+
+boardEl.addEventListener('touchend', e => {
+  if (locked || !touchStartCell || !touchStartPos) return;
+  const touch = e.changedTouches[0];
+  const dx = touch.clientX - touchStartPos.x;
+  const dy = touch.clientY - touchStartPos.y;
+  const absDx = Math.abs(dx), absDy = Math.abs(dy);
+  const threshold = 15;
+
+  if (absDx < threshold && absDy < threshold) {
+    onCellTap(touchStartCell.row, touchStartCell.col);
+  } else {
+    const { row, col } = touchStartCell;
+    let tr = row, tc = col;
+    if (absDx > absDy) {
+      tc += dx > 0 ? 1 : -1;
+    } else {
+      tr += dy > 0 ? 1 : -1;
+    }
+    if (tr >= 0 && tr < BS && tc >= 0 && tc < BS) {
+      clearSelection();
+      processSwap(row, col, tr, tc);
+    }
+  }
+  touchStartCell = null;
+  touchStartPos = null;
+  e.preventDefault();
+}, { passive: false });
+
+function onCellTap(r, c) {
+  if (selected) {
+    const { row: sr, col: sc } = selected;
+    const isAdj = (Math.abs(sr - r) + Math.abs(sc - c)) === 1;
+    clearSelection();
+    if (isAdj) {
+      processSwap(sr, sc, r, c);
+    } else {
+      setSelected(r, c);
+    }
+  } else {
+    setSelected(r, c);
+  }
+}
+
+function setSelected(r, c) {
+  selected = { row: r, col: c };
+  cells[r][c].classList.add('selected');
+}
+
+function clearSelection() {
+  if (selected) {
+    cells[selected.row]?.[selected.col]?.classList.remove('selected');
+    selected = null;
+  }
+}
+
+// ===== SCREENS =====
+function showScreen(id) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.add('hidden'));
+  document.getElementById(id)?.classList.remove('hidden');
+}
+
+function showOverlay(id) {
+  document.getElementById(id)?.classList.remove('hidden');
+}
+
+function hideOverlay(id) {
+  document.getElementById(id)?.classList.add('hidden');
+}
+
+function showRules() {
+  document.getElementById('rules-overlay').classList.remove('hidden');
+}
+
+function hideRules(e) {
+  if (!e || e.target === document.getElementById('rules-overlay')) {
+    document.getElementById('rules-overlay').classList.add('hidden');
+  }
+}
+
+// ===== LEADERBOARD =====
+function getWeekId() {
+  const now = new Date();
+  const jan1 = new Date(now.getFullYear(), 0, 1);
+  const days = Math.floor((now - jan1) / 86400000);
+  const week = Math.ceil((days + jan1.getDay() + 1) / 7);
+  return `${now.getFullYear()}-W${week}`;
+}
+
+function getStorageKey() {
+  return `crayfish_lb_${getWeekId()}`;
+}
+
+function saveScore(timeInSec) {
+  const key = getStorageKey();
+  let data = JSON.parse(localStorage.getItem(key) || '{}');
+  const existing = data[userId];
+  if (!existing || timeInSec < existing.time) {
+    data[userId] = { time: timeInSec, name: `玩家${userId.slice(2, 6)}`, ts: Date.now() };
+  }
+  localStorage.setItem(key, JSON.stringify(data));
+  return getRank(userId);
+}
+
+function getRank(uid) {
+  const key = getStorageKey();
+  const data = JSON.parse(localStorage.getItem(key) || '{}');
+  const sorted = Object.entries(data)
+    .map(([id, v]) => ({ id, ...v }))
+    .sort((a, b) => a.time - b.time);
+  const idx = sorted.findIndex(e => e.id === uid);
+  return idx >= 0 ? idx + 1 : 999;
+}
+
+function getLeaderboardData() {
+  const key = getStorageKey();
+  const data = JSON.parse(localStorage.getItem(key) || '{}');
+  return Object.entries(data)
+    .map(([id, v]) => ({ id, ...v }))
+    .sort((a, b) => a.time - b.time)
+    .slice(0, 100);
+}
+
+function showLeaderboard() {
+  const modal = document.getElementById('lb-modal');
+  const list = document.getElementById('lb-list');
+  document.getElementById('lb-week').textContent = `统计周期: ${getWeekId()} (周一至周日)`;
+  const data = getLeaderboardData();
+
+  if (data.length === 0) {
+    list.innerHTML = '<div class="lb-empty">暂无排名数据<br>完成通关后即可上榜</div>';
+  } else {
+    list.innerHTML = data.map((entry, i) => {
+      const isMe = entry.id === userId;
+      const isTop3 = i < 3;
+      const medals = ['🥇', '🥈', '🥉'];
+      return `<div class="lb-row${isMe ? ' me' : ''}${isTop3 ? ' top3' : ''}">
+        <span class="lb-rank">${isTop3 ? medals[i] : i + 1}</span>
+        <span class="lb-name">${entry.name}${isMe ? ' (我)' : ''}</span>
+        <span class="lb-time">${formatTime(entry.time)}</span>
+      </div>`;
+    }).join('');
+  }
+  modal.classList.remove('hidden');
+}
+
+function hideLeaderboard() {
+  document.getElementById('lb-modal').classList.add('hidden');
+}
+
+// ===== GAME START =====
+function startGame() {
+  hideOverlay('victory-overlay');
+  hideOverlay('gameover-overlay');
+  hideOverlay('level-overlay');
+  hideLeaderboard();
+
+  level = 0;
+  eliminated = 0;
+  timerSec = TIME_LIMIT;
+  totalTime = 0;
+  selected = null;
+  locked = false;
+  comboCount = 0;
+  startTime = Date.now();
+
+  createGrid();
+  showScreen('game-screen');
+  renderBoard();
+  updateHUD();
+  startTimer();
+}
+
+// ===== INIT =====
+showScreen('start-screen');
+</script>
+</body>
+</html>
